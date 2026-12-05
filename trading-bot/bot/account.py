@@ -3,6 +3,8 @@ import datetime as dt
 import json
 from dataclasses import dataclass, field
 
+from .fmt import money
+
 JST = dt.timezone(dt.timedelta(hours=9))
 
 
@@ -45,7 +47,7 @@ class Account:
         self.position = None
         return t
 
-    # --- 1万円を超えた分を口座Bへ ---
+    # --- 元手を超えた分を口座Bへ（sweep_enabled が true のときだけ） ---
     def sweep(self, ts, cfg):
         excess = self.cash_a - self.base_capital
         if not cfg["sweep_enabled"] or self.position or excess < cfg["sweep_min"]:
@@ -65,8 +67,8 @@ class Account:
         floor = self.peak * (1 - cfg["max_drawdown"])
         if self.cash_a < floor:
             self.stopped = True
-            self.stop_reason = (f"口座Aが最高額 {self.peak:,.0f}円から{cfg['max_drawdown'] * 100:.0f}%以上減り、"
-                                f"{floor:,.0f}円を下回ったため停止")
+            self.stop_reason = (f"口座Aが最高額 {money(self.peak, cfg)}から{cfg['max_drawdown'] * 100:.0f}%以上減り、"
+                                f"{money(floor, cfg)}を下回ったため停止")
         return self.stopped
 
     def equity(self, price):
@@ -85,17 +87,21 @@ class Account:
 
 
 def summary(acc, last_price, cfg, title):
+    m = lambda x, sign=False: money(x, cfg, sign)  # noqa: E731
     trades = acc.trades
     wins = [t for t in trades if t["pnl"] > 0]
     gross = sum(t["pnl"] for t in trades)
+    eq = acc.equity(last_price)
     lines = [f"===== {title} =====",
              f"取引回数      : {len(trades)} 回（勝ち {len(wins)} / 負け {len(trades) - len(wins)}）",
              f"勝率          : {len(wins) / len(trades) * 100:.1f}%" if trades else "勝率          : -",
-             f"売買損益合計  : {gross:+,.0f} 円（手数料込み）",
-             f"口座A 評価額  : {acc.equity(last_price):,.0f} 円" + ("（保有中）" if acc.position else ""),
-             f"口座B 残高    : {acc.balance_b:,.0f} 円（移動 {len(acc.sweeps)} 回, 出金手数料 {acc.withdraw_fees:,.0f} 円）",
-             f"口座A 最高額  : {max(acc.peak, acc.base_capital):,.0f} 円",
-             f"合計資産      : {acc.equity(last_price) + acc.balance_b:,.0f} 円（開始 {cfg['base_capital']:,} 円）"]
+             f"売買損益合計  : {m(gross, True)}（手数料込み）",
+             f"口座A 評価額  : {m(eq)}" + ("（保有中）" if acc.position else ""),
+             f"口座A 最高額  : {m(max(acc.peak, acc.base_capital, eq))}"]
+    if cfg["sweep_enabled"] or acc.sweeps:
+        lines.append(f"口座B 残高    : {m(acc.balance_b)}（移動 {len(acc.sweeps)} 回, 出金手数料 {m(acc.withdraw_fees)}）")
+    lines.append(f"合計資産      : {m(eq + acc.balance_b)}（開始 {m(acc.base_capital)}, "
+                 f"{(eq + acc.balance_b) / acc.base_capital * 100 - 100:+.1f}%）")
     if acc.stopped:
         lines.append(f"状態          : 停止（{acc.stop_reason}）")
 
@@ -104,7 +110,9 @@ def summary(acc, last_price, cfg, title):
         k = jst(t["close_ts"]).date()
         days[k] = days.get(k, 0.0) + t["pnl"]
     if days:
-        hit = sum(1 for v in days.values() if v >= cfg["daily_target"])
-        lines += [f"取引のあった日: {len(days)} 日 / 平均 {sum(days.values()) / len(days):+,.0f} 円/日 / 最高 {max(days.values()):+,.0f} 円",
-                  f"目標（1日 {cfg['daily_target']:,} 円）達成日: {hit} 日"]
+        yen = cfg.get("usd_jpy", 1) if cfg["currency"] == "USD" else 1
+        hit = sum(1 for v in days.values() if v * yen >= cfg["daily_target_jpy"])
+        lines += [f"取引のあった日: {len(days)} 日 / 平均 {m(sum(days.values()) / len(days), True)}/日 / "
+                  f"最高 {m(max(days.values()), True)}",
+                  f"目標（1日 {cfg['daily_target_jpy']:,} 円）達成日: {hit} 日"]
     return "\n".join(lines)

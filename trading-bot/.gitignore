@@ -1,0 +1,7 @@
+state_*.json
+trades_*.log
+state.json
+trades.log
+cache/
+__pycache__/
+alpaca_keys.json

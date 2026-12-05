@@ -1,17 +1,21 @@
 {
-  "pair": "btc_jpy",
-  "base_capital": 10000,
+  "name": "暗号資産",
+  "market": "crypto",
+  "symbol": "btc_jpy",
+  "currency": "JPY",
+  "unit": "BTC",
+  "price_decimals": 0,
+  "capital_jpy": 10000,
   "sweep_enabled": false,
   "sweep_min": 1000,
   "withdraw_fee": 550,
   "max_drawdown": 0.3,
-  "daily_target": 10000,
-
+  "daily_target_jpy": 10000,
   "fee_rate": 0.0012,
   "slippage": 0.0005,
   "min_qty": 0.0001,
   "qty_step": 0.0001,
-
+  "min_notional": 0,
   "ema_fast": 20,
   "ema_slow": 50,
   "rsi_period": 14,
@@ -24,6 +28,10 @@
   "stop_pct_min": 0.005,
   "stop_pct_max": 0.05,
   "risk_per_trade": 0.02,
-
-  "poll_seconds": 60
+  "min_gain_cost_ratio": 3,
+  "poll_seconds": 60,
+  "live_history_days": 6,
+  "demo_start_price": 15000000,
+  "demo_vol": 0.007,
+  "demo_bars_per_day": 24
 }

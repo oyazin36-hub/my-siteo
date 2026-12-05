@@ -2,6 +2,8 @@
 import math
 from dataclasses import dataclass, field
 
+from . import fmt
+
 
 def ema(values, period):
     k, out, cur = 2 / (period + 1), [], None
@@ -81,7 +83,7 @@ def evaluate_entry(ind, i, cash, cfg):
     # 思考1: 相場の方向（上昇トレンドのときだけ買う）
     ok1 = c > es and ef > es and ef > ind.ema_fast[i - 3]
     d.checks.append(("トレンド", ok1,
-                     f"終値 {c:,.0f} / 短期平均 {ef:,.0f} / 長期平均 {es:,.0f}"
+                     f"終値 {fmt.price(c, cfg)} / 短期平均 {fmt.price(ef, cfg)} / 長期平均 {fmt.price(es, cfg)}"
                      + ("（上昇中）" if ok1 else "（上昇トレンドではない）")))
 
     # 思考2: タイミング（買われすぎ・急騰直後は避ける）
@@ -90,19 +92,27 @@ def evaluate_entry(ind, i, cash, cfg):
     d.checks.append(("過熱感", ok2,
                      f"RSI {r:.1f}（{cfg['rsi_min']}〜{cfg['rsi_max']}が合格）/ 短期平均からの乖離 {above * 100:+.2f}%"))
 
-    # 思考3: リスク（損切り幅が妥当で、1回の損失を資金の一定割合以内に抑えられるか）
+    # 思考3: リスク（損切り幅が妥当か / 手数料込みで1回の損失を資金の一定割合以内に抑えられるか /
+    #        利確できたときの利益が往復の手数料より十分大きいか）
     stop = c - cfg["stop_atr"] * a
     take = c + cfg["take_atr"] * a
     stop_pct = (c - stop) / c
+    cost_pct = 2 * (cfg["fee_rate"] + cfg["slippage"])  # 買い＋売りの手数料・滑り
+    gain_pct = (take - c) / c
     max_loss = cash * cfg["risk_per_trade"]
     per_unit_cost = c * (1 + cfg["slippage"]) * (1 + cfg["fee_rate"])
-    qty = min(max_loss / (c - stop), cash / per_unit_cost)
+    qty = min(max_loss / (c - stop + c * cost_pct), cash / per_unit_cost)
     qty = _floor_step(qty, cfg["qty_step"])
-    ok3 = cfg["stop_pct_min"] <= stop_pct <= cfg["stop_pct_max"] and qty >= cfg["min_qty"]
-    why3 = (f"損切り {stop:,.0f}（-{stop_pct * 100:.2f}%）/ 利確 {take:,.0f} / "
-            f"数量 {qty:.4f} / 想定最大損失 約{qty * (c - stop):,.0f}円（上限 {max_loss:,.0f}円）")
-    if qty < cfg["min_qty"]:
-        why3 += " ※最小注文数量に届かない"
+    big_enough = qty >= cfg["min_qty"] and qty * c >= cfg["min_notional"]
+    worth_it = gain_pct >= cost_pct * cfg["min_gain_cost_ratio"]
+    ok3 = cfg["stop_pct_min"] <= stop_pct <= cfg["stop_pct_max"] and big_enough and worth_it
+    why3 = (f"損切り {fmt.price(stop, cfg)}（-{stop_pct * 100:.2f}%）/ 利確 {fmt.price(take, cfg)}（+{gain_pct * 100:.2f}%）/ "
+            f"往復手数料 {cost_pct * 100:.2f}% / 数量 {fmt.qty(qty, cfg)} / "
+            f"想定最大損失 {fmt.money(qty * (c - stop + c * cost_pct), cfg)}（上限 {fmt.money(max_loss, cfg)}）")
+    if not big_enough:
+        why3 += " ※最小注文の量・金額に届かない"
+    if not worth_it:
+        why3 += f" ※利益幅が手数料の{cfg['min_gain_cost_ratio']}倍に届かない"
     d.checks.append(("リスク", ok3, why3))
 
     d.buy = ok1 and ok2 and ok3
