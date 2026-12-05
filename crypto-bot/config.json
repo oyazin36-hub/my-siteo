@@ -1,0 +1,28 @@
+{
+  "pair": "btc_jpy",
+  "base_capital": 10000,
+  "sweep_min": 1000,
+  "withdraw_fee": 550,
+  "stop_floor": 7000,
+  "daily_target": 10000,
+
+  "fee_rate": 0.0012,
+  "slippage": 0.0005,
+  "min_qty": 0.0001,
+  "qty_step": 0.0001,
+
+  "ema_fast": 20,
+  "ema_slow": 50,
+  "rsi_period": 14,
+  "rsi_min": 45,
+  "rsi_max": 70,
+  "max_above_ema_fast": 0.02,
+  "atr_period": 14,
+  "stop_atr": 2.0,
+  "take_atr": 3.0,
+  "stop_pct_min": 0.005,
+  "stop_pct_max": 0.05,
+  "risk_per_trade": 0.02,
+
+  "poll_seconds": 60
+}
