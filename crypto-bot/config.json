@@ -1,9 +1,10 @@
 {
   "pair": "btc_jpy",
   "base_capital": 10000,
+  "sweep_enabled": false,
   "sweep_min": 1000,
   "withdraw_fee": 550,
-  "stop_floor": 7000,
+  "max_drawdown": 0.3,
   "daily_target": 10000,
 
   "fee_rate": 0.0012,

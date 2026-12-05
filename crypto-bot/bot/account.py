@@ -22,6 +22,7 @@ class Account:
     stopped: bool = False
     stop_reason: str = ""
     last_candle_ts: int = 0
+    peak: float = 0.0  # 口座Aのこれまでの最高額
 
     # --- 売買 ---
     def buy(self, price, qty, stop, take, ts, cfg):
@@ -47,7 +48,7 @@ class Account:
     # --- 1万円を超えた分を口座Bへ ---
     def sweep(self, ts, cfg):
         excess = self.cash_a - self.base_capital
-        if self.position or excess < cfg["sweep_min"]:
+        if not cfg["sweep_enabled"] or self.position or excess < cfg["sweep_min"]:
             return 0.0
         fee = cfg["withdraw_fee"]
         self.cash_a -= excess
@@ -57,9 +58,15 @@ class Account:
         return excess
 
     def check_floor(self, cfg):
-        if not self.position and self.cash_a < cfg["stop_floor"]:
+        """最高額から max_drawdown 以上減ったら停止する。"""
+        if self.position:
+            return self.stopped
+        self.peak = max(self.peak, self.base_capital, self.cash_a)
+        floor = self.peak * (1 - cfg["max_drawdown"])
+        if self.cash_a < floor:
             self.stopped = True
-            self.stop_reason = f"口座Aが {cfg['stop_floor']:,}円を下回ったため停止"
+            self.stop_reason = (f"口座Aが最高額 {self.peak:,.0f}円から{cfg['max_drawdown'] * 100:.0f}%以上減り、"
+                                f"{floor:,.0f}円を下回ったため停止")
         return self.stopped
 
     def equity(self, price):
@@ -87,6 +94,7 @@ def summary(acc, last_price, cfg, title):
              f"売買損益合計  : {gross:+,.0f} 円（手数料込み）",
              f"口座A 評価額  : {acc.equity(last_price):,.0f} 円" + ("（保有中）" if acc.position else ""),
              f"口座B 残高    : {acc.balance_b:,.0f} 円（移動 {len(acc.sweeps)} 回, 出金手数料 {acc.withdraw_fees:,.0f} 円）",
+             f"口座A 最高額  : {max(acc.peak, acc.base_capital):,.0f} 円",
              f"合計資産      : {acc.equity(last_price) + acc.balance_b:,.0f} 円（開始 {cfg['base_capital']:,} 円）"]
     if acc.stopped:
         lines.append(f"状態          : 停止（{acc.stop_reason}）")
